@@ -62,3 +62,22 @@ def read_custom_ply(filepath):
     return voxel_pc
 
 ```
+
+
+## 数据目录约定
+
+本项目统一按下面的职责放数据和代码：
+
+```text
+Voxel_VLM_preprocess/
+├── raw/          # 原始数据和原始 QA 标注，不写处理产物
+├── processed/    # 统一处理后的 voxel VLM 训练/验证样本
+├── source_repo/  # ScanQA、Matterport、NuScenes-QA 等原仓库代码
+└── scripts/      # 本项目自己的轻量下载、转换、校验脚本
+```
+
+后续新增数据集时也尽量保持这个结构，避免把生成物写进 `source_repo/`。
+
+
+
+请看说明 [使用说明](使用说明.md)

@@ -1,4 +1,6 @@
-raw/NuScens-QA/*
+raw/NuScenes-QA/*
 # 在 .gitignore 尾部追加
 .env
 *.tokens
+.DS_Store
+__pycache__
