@@ -26,6 +26,15 @@ REQUIRED_FILE_TYPES = [
 VOXEL_FIELDS = ["x", "y", "z", "red", "green", "blue", "label", "instance_id"]
 
 
+def is_metric_distance_question(question: str) -> bool:
+    if not isinstance(question, str):
+        return False
+    q = question.lower()
+    keywords = ["meter", "meters", " m ", "how far", "distance in"]
+    return any(kw in q for kw in keywords)
+
+
+
 def load_json(path: Path):
     if path.suffix == ".gz":
         with gzip.open(path, "rt") as f:
@@ -505,6 +514,9 @@ def main() -> None:
         scene_filter = set(split_scene_ids)
         selected_episodes = first_n_episodes_for_scenes(episodes_by_split[split], scene_filter, args.max_episodes_per_split)
         for episode in selected_episodes:
+            question_text = episode.get("question", {}).get("question_text", "")
+            if is_metric_distance_question(question_text):
+                continue
             scene_id = scene_id_from_episode(episode["scene_id"])
             assets = collect_scene_assets(args.raw_root, output_root, split, scene_id)
             if assets["voxel_path"] is None:

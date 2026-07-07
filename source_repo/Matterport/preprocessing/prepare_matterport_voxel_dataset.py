@@ -30,6 +30,16 @@ IGNORE_LABELS = {
 }
 
 
+def apply_radial_log_mapping(coords: np.ndarray, r_max: float) -> np.ndarray:
+    r = np.linalg.norm(coords, axis=1, keepdims=True)
+    r_safe = np.where(r == 0, 1e-6, r)
+    r_prime = np.log1p(r)
+    coords_log = (coords / r_safe) * r_prime
+    r_prime_max = np.log1p(r_max)
+    return coords_log / r_prime_max
+
+
+
 @dataclass
 class SampledFrame:
     source_path: str
@@ -242,23 +252,54 @@ def build_voxel_rows(
             vertex_label = vertex_label[valid_mask]
             vertex_instance = vertex_instance[valid_mask]
 
+            # Filter out points beyond R_max = 15.0m to strictly satisfy [-1.0, 1.0] bounds
+            r_pts = np.linalg.norm(mesh_points[:, :3], axis=1)
+            keep_pts = r_pts <= 15.0
+            if not np.any(keep_pts):
+                continue
+            mesh_points = mesh_points[keep_pts]
+            vertex_label = vertex_label[keep_pts]
+            vertex_instance = vertex_instance[keep_pts]
+
             voxel_coords, keep_idx = voxelize_points(mesh_points[:, :3], voxel_size)
+            voxel_centers = mesh_points[keep_idx, :3]
             voxel_rgb = mesh_points[keep_idx, 3:6].astype(np.uint8)
             voxel_label = vertex_label[keep_idx].astype(np.int32)
             voxel_instance = vertex_instance[keep_idx].astype(np.int32)
-            voxel_blocks.append(np.column_stack([voxel_coords, voxel_rgb, voxel_label, voxel_instance]))
+            # Stack grid coords (cols 0:3), physical centers (cols 3:6), rgb (cols 6:9), label (col 9), instance (col 10)
+            voxel_blocks.append(np.column_stack([
+                voxel_coords.astype(np.float32),
+                voxel_centers.astype(np.float32),
+                voxel_rgb.astype(np.float32),
+                voxel_label.astype(np.float32),
+                voxel_instance.astype(np.float32)
+            ]))
             stats["regions_used"] += 1
 
     if not voxel_blocks:
         raise RuntimeError("No labeled voxels generated from region segmentations.")
 
     merged = np.vstack(voxel_blocks)
+    # Deduplicate using the grid coordinates (columns 0:3)
     unique_coords, keep_idx = np.unique(merged[:, :3].astype(np.int32), axis=0, return_index=True)
     deduped = merged[keep_idx]
-    order = np.lexsort((unique_coords[:, 2], unique_coords[:, 1], unique_coords[:, 0]))
-    deduped = deduped[order]
-    stats["voxels_written"] = int(deduped.shape[0])
-    return deduped, stats, label_name_to_id
+
+    # Extract physical voxel centers (columns 3:6) and apply log mapping
+    physical_centers = deduped[:, 3:6]
+    voxel_coords_log_norm = apply_radial_log_mapping(physical_centers, r_max=15.0)
+
+    # Build final PLY columns: log_norm_x, log_norm_y, log_norm_z, r, g, b, label, instance_id
+    final_rows = np.column_stack([
+        voxel_coords_log_norm,
+        deduped[:, 6:9],  # red, green, blue
+        deduped[:, 9],    # label
+        deduped[:, 10]    # instance_id
+    ])
+
+    order = np.lexsort((voxel_coords_log_norm[:, 2], voxel_coords_log_norm[:, 1], voxel_coords_log_norm[:, 0]))
+    final_rows = final_rows[order]
+    stats["voxels_written"] = int(final_rows.shape[0])
+    return final_rows, stats, label_name_to_id
 
 
 def export_sampled_color_frames(
