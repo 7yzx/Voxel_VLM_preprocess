@@ -327,7 +327,7 @@ def write_ascii_ply(ply_path: Path, voxel_rows: np.ndarray) -> None:
         f.write("end_header\n")
         for row in voxel_rows:
             f.write(
-                f"{row[0]:.0f} {row[1]:.0f} {row[2]:.0f} "
+                f"{row[0]:.6f} {row[1]:.6f} {row[2]:.6f} "
                 f"{int(row[3])} {int(row[4])} {int(row[5])} {int(row[6])} {int(row[7])}\n"
             )
 
@@ -426,6 +426,13 @@ def build_lidar_voxel(
     lidar_points = read_lidar_points(lidar_path)
     xyz = lidar_points[:, :3]
     intensity = lidar_points[:, 3]
+
+    # Filter points beyond 50.0m to strictly keep coordinates within [-1.0, 1.0] after log-mapping
+    r_dist = np.linalg.norm(xyz, axis=1)
+    keep_mask = r_dist <= 50.0
+    xyz = xyz[keep_mask]
+    intensity = intensity[keep_mask]
+
     ego_pose = indexes["ego_pose_by_token"][lidar_rec["ego_pose_token"]]
     voxel_coords, voxel_centers, points_per_voxel, unique_idx = voxelize_points(xyz, voxel_size)
     global_voxel_centers = points_lidar_to_global(voxel_centers, ego_pose, lidar_calib)
