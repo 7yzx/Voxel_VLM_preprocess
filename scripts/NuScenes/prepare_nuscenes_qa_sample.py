@@ -26,13 +26,11 @@ VOXEL_FIELDS = ["x", "y", "z", "red", "green", "blue", "label", "instance_id"]
 MINI_URL = "https://www.nuscenes.org/data/v1.0-mini.tgz"
 
 
-def apply_radial_log_mapping(coords: np.ndarray, r_max: float) -> np.ndarray:
-    r = np.linalg.norm(coords, axis=1, keepdims=True)
-    r_safe = np.where(r == 0, 1e-6, r)
-    r_prime = np.log(1.0 + r)
-    coords_log = (coords / r_safe) * r_prime
-    r_prime_max = np.log(1.0 + r_max)
-    return coords_log / r_prime_max
+import sys
+if str(PROJECT_ROOT / "scripts") not in sys.path:
+    sys.path.append(str(PROJECT_ROOT / "scripts"))
+
+from geometry_utils import apply_radial_log_mapping
 
 
 def is_metric_distance_question(question: str) -> bool:
@@ -40,7 +38,12 @@ def is_metric_distance_question(question: str) -> bool:
         return False
     q = question.lower()
     keywords = ["meter", "meters", " m ", "how far", "distance"]
-    return any(kw in q for kw in keywords)
+    if any(kw in q for kw in keywords):
+        return True
+    import re
+    if re.search(r'\b\d+m\b', q):
+        return True
+    return False
 
 
 def load_json(path: Path):

@@ -31,7 +31,12 @@ def is_metric_distance_question(question: str) -> bool:
         return False
     q = question.lower()
     keywords = ["meter", "meters", " m ", "how far", "distance"]
-    return any(kw in q for kw in keywords)
+    if any(kw in q for kw in keywords):
+        return True
+    import re
+    if re.search(r'\b\d+m\b', q):
+        return True
+    return False
 
 
 
