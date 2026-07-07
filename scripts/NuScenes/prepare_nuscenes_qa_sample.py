@@ -36,8 +36,10 @@ def apply_radial_log_mapping(coords: np.ndarray, r_max: float) -> np.ndarray:
 
 
 def is_metric_distance_question(question: str) -> bool:
+    if not isinstance(question, str):
+        return False
     q = question.lower()
-    keywords = ["meter", "meters", " m ", "how far", "distance in"]
+    keywords = ["meter", "meters", " m ", "how far", "distance"]
     return any(kw in q for kw in keywords)
 
 
