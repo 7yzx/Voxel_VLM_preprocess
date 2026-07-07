@@ -26,6 +26,21 @@ VOXEL_FIELDS = ["x", "y", "z", "red", "green", "blue", "label", "instance_id"]
 MINI_URL = "https://www.nuscenes.org/data/v1.0-mini.tgz"
 
 
+def apply_radial_log_mapping(coords: np.ndarray, r_max: float) -> np.ndarray:
+    r = np.linalg.norm(coords, axis=1, keepdims=True)
+    r_safe = np.where(r == 0, 1e-6, r)
+    r_prime = np.log(1.0 + r)
+    coords_log = (coords / r_safe) * r_prime
+    r_prime_max = np.log(1.0 + r_max)
+    return coords_log / r_prime_max
+
+
+def is_metric_distance_question(question: str) -> bool:
+    q = question.lower()
+    keywords = ["meter", "meters", " m ", "how far", "distance in"]
+    return any(kw in q for kw in keywords)
+
+
 def load_json(path: Path):
     with path.open("r") as f:
         return json.load(f)
@@ -415,10 +430,14 @@ def build_lidar_voxel(
     voxel_coords, voxel_centers, points_per_voxel, unique_idx = voxelize_points(xyz, voxel_size)
     global_voxel_centers = points_lidar_to_global(voxel_centers, ego_pose, lidar_calib)
     voxel_labels, voxel_instance_ids = assign_voxel_labels(global_voxel_centers, annotations, category_ids)
+    
+    # Apply radial log mapping using voxel_centers (local LiDAR coordinates in meters)
+    voxel_coords_log_norm = apply_radial_log_mapping(voxel_centers, r_max=50.0)
+    
     max_intensity = max(float(intensity[unique_idx].max()) if unique_idx.size else 0.0, 1.0)
     grayscale = np.clip((intensity[unique_idx] / max_intensity) * 255.0, 0, 255).astype(np.uint8)
     voxel_rows = np.column_stack(
-        [voxel_coords.astype(np.float32), grayscale, grayscale, grayscale, voxel_labels, voxel_instance_ids]
+        [voxel_coords_log_norm, grayscale, grayscale, grayscale, voxel_labels, voxel_instance_ids]
     )
 
     voxel_path = output_root / "point_cloud" / split / f"{sample_token}_lidar_top_voxel_{voxel_size:.2f}.ply"
@@ -456,6 +475,8 @@ def build_qa_records(
     dataset_parent = output_root.parent
     records = []
     for idx, item in enumerate(sample_questions):
+        if is_metric_distance_question(item.get("question", "")):
+            continue
         answer = item.get("answer")
         question_id = item.get("question_id") or f"{split}-{sample_token}-q{idx:06d}"
         records.append(
